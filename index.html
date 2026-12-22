@@ -532,6 +532,13 @@ button:disabled{cursor:default}#chapters button:disabled,.tripButtons button:dis
 @media(orientation:landscape) and (max-height:440px){.stage4.tripBox{--size:min(41vw,58vh)}}
 
 #dialog #scoreRow{font-size:14px;color:inherit}#storm label{min-width:3em;text-align:left}#dialog #scoreVolume{margin:0;flex:1;min-width:0;height:32px;touch-action:none;accent-color:#ffcc77;cursor:pointer}
+.lamp{touch-action:none;-webkit-touch-callout:none}
+.lamp.linked{outline:2px solid #ffda77;outline-offset:-2px}
+.lamp.linked.lit{outline-color:#9be1ff}
+.lamp.aimed{box-shadow:inset 0 0 0 4px white;outline:0}
+.lamp.linked:after{content:attr(data-result);position:absolute;bottom:7%;padding:1px .38em;border-radius:10px;background:#ffe08b;color:#372100;font:bold clamp(10px,calc(var(--size)*.045),17px)/1.38 system-ui;box-shadow:0 1px 5px #0009;pointer-events:none}
+.lamp.linked.lit:after{background:#102542;color:#c3edff;border:1px solid #9be1ff}
+@media(max-height:690px){#episode .stage5 #trailMsg{font-size:12px;line-height:1.28}#episode .stage5 .brief{padding:9px 12px!important}}
 </style>
 <!--
 Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
@@ -1566,7 +1573,7 @@ function chapters(confirm){
 const directions=()=>tr(['上','右','下','左'],['Up','Right','Down','Left']);
 function instructions(k){
  return k===4?tr('点一家，再点物资。每家要刚好凑够目标点数。小屋代表任何物资都收，其他图标代表必须有的物资。再点已分配的物资可取回。','Pick a home, then tap supplies to match its target exactly. A house accepts any type. Other icons show required items. Tap a packed item to take it back.'):
- k===5?tr('点一盏灯，它和上下左右的灯都会切换亮灭。让整条街都亮起来。','Tap a lamp to switch it and its four neighbors on or off. Light every lamp.'):
+ k===5?tr('目标是全亮。点一盏，它和上下左右的灯，亮的会灭，灭的会亮。','Light all lamps. Tap to flip that lamp and its four neighbors. On becomes off and off becomes on.')+(matchMedia('(pointer:coarse)').matches?tr('按住预览，松手执行，滑出取消。',' Hold to preview, release to play, slide off to cancel.'):tr('悬停预览，点击执行。',' Hover to preview, click to play.')):
  tr('滑动或点箭头。雪橇遇树或边界才停，经过小屋就能送达。','Swipe or use the arrows. Slide until a tree or the edge stops you. Pass every cottage.')
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -1749,10 +1756,31 @@ function drawTrip(){
  E.querySelector('.eyeline').textContent+='  '+starsFor(k);
  if(status)status.textContent+=' · '+(t.used?tr('已用帮助','Assisted'):'★ ≤ '+t.par);
  if(!t.moves&&t.startHint!=null&&!t.done)E.querySelector('[data-move="'+t.startHint+'"]')?.classList.add('guideGlow');
- if(k===5){E.querySelectorAll('.lamp').forEach((b,i)=>{
- const preview=flag=>E.querySelectorAll('.lamp').forEach((el,j)=>el.classList.toggle('linked',flag&&!!(cross(i,t.n)&(1<<j))));
- b.onpointerenter=()=>preview(true);b.onpointerleave=()=>preview(false);b.onfocus=()=>preview(true);b.onblur=()=>preview(false)
- })}
+ if(k===5&&!done){
+ const cells=[...E.querySelectorAll('.lamp')];
+ const show=index=>{const mask=index<0?0:cross(index,t.n);
+ cells.forEach((el,j)=>{
+ el.classList.toggle('linked',!!(mask&(1<<j)));
+ el.classList.toggle('aimed',j===index)
+ })};
+ cells.forEach((b,i)=>{
+ const change=b.classList.contains('lit')?tr('会灭','Off'):tr('会亮','On');
+ b.dataset.result=change;
+ const group=cells.map((el,j)=>cross(i,t.n)&(1<<j)?(Math.floor(j/t.n)+1)+'–'+(j%t.n+1)+(el.classList.contains('lit')?tr('会灭',' off'):tr('会亮',' on')):'').filter(Boolean);
+ b.setAttribute('aria-label',b.getAttribute('aria-label')+tr('，点击后：',', after tap: ')+group.join(', '));
+ let held=null,abort=false;
+ const inside=e=>{const r=b.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom};
+ b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!e.buttons)show(i)};
+ b.onpointerleave=()=>show(-1);
+ b.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;held=e.pointerId;abort=false;b.setPointerCapture(held);show(i)};
+ b.onpointermove=e=>{if(held===e.pointerId)show(inside(e)?i:-1)};
+ b.onpointerup=e=>{if(held!==e.pointerId)return;abort=!inside(e);held=null;show(-1)};
+ b.onpointercancel=()=>{abort=true;held=null;show(-1)};
+ b.oncontextmenu=e=>e.preventDefault();
+ b.addEventListener('click',e=>{if(abort&&e.detail){e.preventDefault();e.stopImmediatePropagation()}abort=false},true);
+ b.onfocus=()=>{if(b.matches(':focus-visible'))show(i)};b.onblur=()=>show(-1)
+ })
+ }
  if(done){
  E.querySelectorAll('[data-move],[data-house]').forEach(b=>b.disabled=true);
  $('#advance').onclick=()=>last?(k===6?goTo('village'):switchStage(k+1)):beginTrip(k,r+1);return
